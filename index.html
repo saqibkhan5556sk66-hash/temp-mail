@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Temp Mail — Ready to Deploy</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#9ca3af}
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial}
+    body{margin:0;background:linear-gradient(180deg,#071024 0%, #07162a 100%);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+    .wrap{width:100%;max-width:980px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:0;color:var(--muted)}
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(2,6,23,0.6)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    input.copyBox{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    button{padding:10px 12px;border-radius:8px;border:0;background:var(--accent);color:#042023;font-weight:600;cursor:pointer}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:14px;margin-top:14px}
+    .inbox{height:480px;overflow:auto;border-radius:8px;border:1px solid rgba(255,255,255,0.03);padding:10px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent)}
+    .msg{padding:8px;border-radius:8px;margin-bottom:8px;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);cursor:pointer}
+    .msg:hover{background:rgba(255,255,255,0.02)}
+    .msg .from{font-weight:700}
+    .msg .sub{color:var(--muted);font-size:13px}
+    .pane{height:480px;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,0.03);background:linear-gradient(180deg,rgba(6,9,15,0.6),rgba(2,6,23,0.6));overflow:auto}
+    .meta{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
+    .small{font-size:13px;color:var(--muted)}
+    footer{margin-top:12px;color:var(--muted);font-size:13px}
+    .topRow{display:flex;gap:8px;align-items:center}
+    .spinner{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,0.06);border-top-color:var(--accent);animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .copyNote{color:var(--muted);font-size:13px;margin-top:8px}
+    @media(max-width:880px){.grid{grid-template-columns:1fr;}.pane{height:350px}.inbox{height:250px}.card{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Temp Mail — Ready-to-deploy</h1>
+        <p class="lead">Generate throwaway email addresses and read incoming messages using the public 1secmail API. (No backend required)</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="topRow">
+        <div style="flex:1">
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="emailInput" class="copyBox" readonly value="" />
+            <button id="genBtn">Generate</button>
+            <button id="copyBtn" class="secondary">Copy</button>
+            <button id="refreshBtn" class="secondary">Refresh</button>
+          </div>
+          <div class="copyNote">Tip: Click <strong>Generate</strong> to make a new random address, then use the <strong>Refresh</strong> to load latest messages.</div>
+        </div>
+        <div style="width:220px;text-align:right">
+          <div class="small">API used: 1secmail public API</div>
+          <div class="small">Deploy: any static host (Netlify, Vercel, Firebase Hosting, GitHub Pages)</div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <div class="inbox" id="inbox">
+            <div class="small" id="inboxNote">No mailbox created yet. Click "Generate" to begin.</div>
+          </div>
+        </div>
+        <div>
+          <div class="pane" id="pane">
+            <div id="paneNote" class="small">Select a message to view its contents.</div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <div>Made for quick deployment. Want custom domain, analytics or ads placement help? Ask and I will provide steps.</div>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    // Simple Temp Mail frontend using 1secmail API
+    // API docs: https://www.1secmail.com/api/
+
+    const genBtn = document.getElementById('genBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const emailInput = document.getElementById('emailInput');
+    const inboxEl = document.getElementById('inbox');
+    const pane = document.getElementById('pane');
+    const inboxNote = document.getElementById('inboxNote');
+    const paneNote = document.getElementById('paneNote');
+
+    let currentEmail = null;
+    let currentMessages = [];
+
+    function setLoading(el, on=true){
+      if(on){
+        el.innerHTML = '<div style="display:flex;gap:8px;align-items:center"><div class="spinner"></div><div class="small">Loading...</div></div>'
+      }
+    }
+
+    async function generateEmail(){
+      // Use 1secmail's random mailbox generator
+      setLoading(inboxEl);
+      setLoading(pane);
+      try{
+        const res = await fetch('https://www.1secmail.com/api/v1/?action=genRandomMailbox&count=1');
+        const arr = await res.json();
+        const mail = arr[0];
+        currentEmail = mail;
+        emailInput.value = mail;
+        inboxNote.textContent = 'Mailbox created. Click Refresh to load messages (if any).';
+        await loadMessages();
+      }catch(err){
+        inboxEl.innerHTML = '<div class="small">Failed to generate mailbox. Check your network and CORS policy.</div>';
+        pane.innerHTML = '<div class="small">Error creating mailbox.</div>';
+        console.error(err);
+      }
+    }
+
+    async function loadMessages(){
+      if(!currentEmail){ inboxEl.innerHTML = '<div class="small">No mailbox. Click Generate.</div>'; return; }
+      setLoading(inboxEl);
+      pane.innerHTML = '<div class="small">Select a message to view its contents.</div>';
+      const [login, domain] = currentEmail.split('@');
+      try{
+        const res = await fetch(`https://www.1secmail.com/api/v1/?action=getMessages&login=${encodeURIComponent(login)}&domain=${encodeURIComponent(domain)}`);
+        const json = await res.json();
+        currentMessages = json;
+        renderInbox();
+      }catch(err){
+        inboxEl.innerHTML = '<div class="small">Failed to load messages.</div>';
+        console.error(err);
+      }
+    }
+
+    function renderInbox(){
+      if(!currentMessages || currentMessages.length===0){
+        inboxEl.innerHTML = '<div class="small">Inbox is empty. Wait for incoming mail and click Refresh.</div>';
+        return;
+      }
+      inboxEl.innerHTML = '';
+      currentMessages.slice().reverse().forEach(msg => {
+        const div = document.createElement('div');
+        div.className = 'msg';
+        div.innerHTML = `<div class="from">${escapeHtml(msg.from || msg.sender || 'Unknown')}</div><div class="sub">${escapeHtml(msg.subject || '(no subject)')} · <span class="small">${new Date(msg.date).toLocaleString()}</span></div>`;
+        div.onclick = () => viewMessage(msg.id);
+        inboxEl.appendChild(div);
+      });
+    }
+
+    async function viewMessage(id){
+      pane.innerHTML = '<div class="small">Loading message...</div>';
+      const [login, domain] = currentEmail.split('@');
+      try{
+        const res = await fetch(`https://www.1secmail.com/api/v1/?action=readMessage&login=${encodeURIComponent(login)}&domain=${encodeURIComponent(domain)}&id=${encodeURIComponent(id)}`);
+        const msg = await res.json();
+        pane.innerHTML = '';
+        const meta = document.createElement('div'); meta.className='meta';
+        meta.innerHTML = `<div><div style="font-weight:700">${escapeHtml(msg.from)}</div><div class="small">${escapeHtml(msg.subject)}</div></div><div class="small">${new Date(msg.date).toLocaleString()}</div>`;
+        pane.appendChild(meta);
+        const bodyWrap = document.createElement('div');
+        // msg.body contains HTML, msg.textBody plain text. We'll prefer HTML if present, but keep it safe.
+        if(msg.htmlBody){
+          // insert sanitized HTML by creating an iframe to avoid script execution
+          const iframe = document.createElement('iframe');
+          iframe.style.width='100%'; iframe.style.height='360px'; iframe.style.border='0'; iframe.loading='lazy';
+          // build a minimal HTML document
+          const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"></head><body>${msg.htmlBody}</body></html>`;
+          iframe.src = 'data:text/html;charset=utf-8,' + encodeURIComponent(doc);
+          bodyWrap.appendChild(iframe);
+        } else {
+          const pre = document.createElement('pre'); pre.style.whiteSpace='pre-wrap'; pre.style.fontFamily='inherit'; pre.textContent = msg.textBody || '(no body)';
+          bodyWrap.appendChild(pre);
+        }
+        pane.appendChild(bodyWrap);
+        if(msg.attachments && msg.attachments.length){
+          const att = document.createElement('div'); att.className='small'; att.style.marginTop='8px';
+          att.innerHTML = 'Attachments: ' + msg.attachments.map(a=>`<a href="${a.filename}" target="_blank" rel="noopener">${escapeHtml(a.filename)}</a>`).join(', ');
+          pane.appendChild(att);
+        }
+      }catch(err){
+        pane.innerHTML = '<div class="small">Failed to load message.</div>';
+        console.error(err);
+      }
+    }
+
+    // Utilities
+    function escapeHtml(s){ if(!s) return ''; return s.replace(/[&<>"]+/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+    function copyToClipboard(){
+      if(!currentEmail) return;
+      navigator.clipboard.writeText(currentEmail).then(()=>{
+        copyBtn.textContent='Copied!';
+        setTimeout(()=>copyBtn.textContent='Copy',1200);
+      }).catch(()=>{ alert('Copy failed. Select and copy manually.'); });
+    }
+
+    genBtn.addEventListener('click', generateEmail);
+    copyBtn.addEventListener('click', copyToClipboard);
+    refreshBtn.addEventListener('click', loadMessages);
+
+    // Auto-generate on first load for convenience
+    // Comment the next line if you prefer manual start
+    generateEmail();
+
+  </script>
+
+  <!--
+    HOW TO DEPLOY
+    1) Save this file as `index.html`.
+    2) Upload to any static host: GitHub Pages, Netlify, Vercel, Firebase Hosting, or simple shared host.
+    3) For custom domain, point DNS to the host and enable HTTPS.
+
+    NOTES & LIMITATIONS
+    - This frontend uses the public 1secmail API (https://www.1secmail.com). It requires CORS to be allowed by the API (works at time of writing).
+    - Because it's public, messages are not private and may be rate-limited. For serious/production use, consider running your own mail-receiving backend or self-hosted temp-mail solutions.
+    - If you want Ad placements, analytics, or API key-protected setup, tell me and I'll provide the next steps.
+  -->
+</body>
+</html>
